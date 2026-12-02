@@ -55,3 +55,8 @@ test('relay: 429 remains retriable; unknown network delivery is not labeled fail
   const response=await uncertain(request(event));assert.equal(response.status,502);
   const body=await response.text();assert.ok(!body.includes('private-test-token'));assert.ok(!body.includes('"ok":false'));
 });
+test('직원방 세 줄 보고는 지정된 방에 사진과 함께만 전송한다',async()=>{
+ const calls=[],handler=createInsuranceRelay(config,async(url,o)=>{calls.push({url,body:JSON.parse(o.body)});return Response.json({ok:true,result:{message_id:55}});});const text='Date 2/12 time 22:01\nNo.15 T5\nChip: +35k',photo='https://insurance-calculator-sigma.vercel.app/api/result-photo?id=11111111-1111-4111-8111-111111111111&key='+'a'.repeat(64);
+ assert.equal((await handler(request({...event,text,photo}))).status,200);assert.equal(calls[0].body.caption,text);
+ assert.equal((await handler(request({...event,text}))).status,400);assert.equal((await handler(request({...event,text:text+'\nextra',photo}))).status,400);
+});

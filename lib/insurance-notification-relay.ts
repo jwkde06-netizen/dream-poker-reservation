@@ -45,10 +45,11 @@ export function createInsuranceRelay(config:Config, fetcher:typeof fetch=fetch) 
         return json(200,{ok:true,chat_id:String(chat.id),title:chat.title,type:chat.type,
           bot_username:bot.username,can_send:canSend});
       }
+      const staffReport=typeof input.text==='string'&&/^Date (?:[1-9]|[12]\d|3[01])\/(?:[1-9]|1[0-2]) time (?:[01]\d|2[0-3]):[0-5]\d\nNo\.[1-9]\d{0,9} T[1-9]\d{0,2}\nChip: [+-]\d+(?:\.\d{1,3})?k$/.test(input.text);
       if(input.operation!=='send'||!uuid.test(String(input.event_id))||typeof input.text!=='string'||
-        input.text.length>3500||! /^(보험 정산 저장|보험 정산 무효 처리|리버 결과|River result|Kết quả river|\[보험 알림 연결 테스트\])\n/.test(input.text))
+        input.text.length>3500||!staffReport&&! /^(보험 정산 저장|보험 정산 무효 처리|리버 결과|River result|Kết quả river|\[보험 알림 연결 테스트\])\n/.test(input.text))
         return json(400,{ok:false,error_code:400});
-      const river=/^(리버 결과|River result|Kết quả river)\n/.test(input.text);
+      const river=staffReport||/^(리버 결과|River result|Kết quả river)\n/.test(input.text);
       if(input.photo!==undefined){
         let valid=false;
         try{const u=new URL(input.photo);valid=typeof input.photo==='string'&&u.protocol==='https:'&&u.hostname==='insurance-calculator-sigma.vercel.app'&&!u.port&&!u.username&&!u.password&&!u.hash&&(
