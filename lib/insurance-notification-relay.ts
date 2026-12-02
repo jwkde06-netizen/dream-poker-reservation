@@ -10,7 +10,7 @@ export function createInsuranceRelay(config:Config, fetcher:typeof fetch=fetch) 
   async function telegram(method:string,body:Record<string,unknown>) {
     const response=await fetcher(`https://api.telegram.org/bot${config.botToken}/${method}`,{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
-      signal:AbortSignal.timeout(8000),redirect:'error',cache:'no-store'
+      signal:AbortSignal.timeout(method==='sendPhoto'?15000:8000),redirect:'error',cache:'no-store'
     });
     const result=await response.json();
     if(!response.ok||result.ok!==true) {
@@ -46,10 +46,19 @@ export function createInsuranceRelay(config:Config, fetcher:typeof fetch=fetch) 
           bot_username:bot.username,can_send:canSend});
       }
       if(input.operation!=='send'||!uuid.test(String(input.event_id))||typeof input.text!=='string'||
-        input.text.length>3500||! /^(보험 정산 저장|보험 정산 무효 처리|\[보험 알림 연결 테스트\])\n/.test(input.text))
+        input.text.length>3500||! /^(보험 정산 저장|보험 정산 무효 처리|리버 결과|River result|Kết quả river|\[보험 알림 연결 테스트\])\n/.test(input.text))
         return json(400,{ok:false,error_code:400});
+      const river=/^(리버 결과|River result|Kết quả river)\n/.test(input.text);
+      if(input.photo!==undefined){
+        let valid=false;
+        try{const u=new URL(input.photo);valid=typeof input.photo==='string'&&u.protocol==='https:'&&u.hostname==='insurance-calculator-sigma.vercel.app'&&!u.port&&!u.username&&!u.password&&!u.hash&&(
+          u.pathname==='/api/result-photo'&&u.searchParams.size===2&&uuid.test(u.searchParams.get('id')||'')&&/^[0-9a-f]{64}$/.test(u.searchParams.get('key')||'')||
+          /^\[보험 알림 연결 테스트\]\n/.test(input.text)&&u.pathname==='/icons/icon-192.png'&&!u.search);
+        }catch{}
+        if(!valid||input.text.length>1000)return json(400,{ok:false,error_code:400});
+      }else if(river)return json(400,{ok:false,error_code:400});
       // The destination always comes from the existing server configuration, never the request.
-      const sent=await telegram('sendMessage',{chat_id:config.staffChatId,text:input.text,disable_web_page_preview:true});
+      const sent=input.photo?await telegram('sendPhoto',{chat_id:config.staffChatId,photo:input.photo,caption:input.text}):await telegram('sendMessage',{chat_id:config.staffChatId,text:input.text,disable_web_page_preview:true});
       if(!Number.isSafeInteger(sent?.message_id))throw Error('DELIVERY_UNKNOWN');
       return json(200,{ok:true,result:{message_id:sent.message_id}});
     }catch(error) {

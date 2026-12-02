@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const mod={exports:{}};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/insurance-notification-relay.ts','utf8'),{
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
-}).outputText,{module:mod,exports:mod.exports,require,Buffer,Response,Request,AbortSignal});
+}).outputText,{module:mod,exports:mod.exports,require,Buffer,Response,Request,AbortSignal,URL});
 const {createInsuranceRelay}=mod.exports;
 const secret='a'.repeat(64),store_id='108bedf9-cba7-4783-8573-57e6242a02e6';
 const config={secret,botToken:'private-test-token',staffChatId:'-5322020390'};
@@ -40,6 +40,13 @@ test('relay: probe verifies group title and bot permissions without sending',asy
   });
   const result=await(await handler(request({operation:'probe'}))).json();
   assert.equal(result.title,'Dream Staff');assert.equal(result.can_send,true);
+});
+test('relay: river photos use the configured staff room and a scoped calculator photo URL',async()=>{
+ const photo='https://insurance-calculator-sigma.vercel.app/api/result-photo?id='+event.event_id+'&key='+'b'.repeat(64),calls=[];
+ const handler=createInsuranceRelay(config,async(url,opts)=>{calls.push({url,body:JSON.parse(opts.body)});return Response.json({ok:true,result:{message_id:77}});});
+ assert.equal((await handler(request({...event,text:'리버 결과\n보드·핸드 확인',photo,chat_id:'-999'}))).status,200);assert.match(calls[0].url,/sendPhoto$/);assert.equal(calls[0].body.chat_id,config.staffChatId);assert.equal(calls[0].body.photo,photo);assert.match(calls[0].body.caption,/리버 결과/);
+ for(const bad of ['https://evil.test/photo.jpg',photo+'&extra=1',photo+'#fragment',photo.replace('/api/result-photo','/api/photo')])assert.equal((await handler(request({...event,text:'리버 결과\n확인',photo:bad}))).status,400);
+ assert.equal((await handler(request({...event,text:'리버 결과\n확인'}))).status,400);
 });
 test('relay: 429 remains retriable; unknown network delivery is not labeled failed',async()=>{
   const limited=createInsuranceRelay(config,async()=>Response.json({ok:false,error_code:429,parameters:{retry_after:9}},{status:429}));
